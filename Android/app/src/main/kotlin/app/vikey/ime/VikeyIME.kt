@@ -12,7 +12,6 @@ import android.view.Choreographer
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import app.vikey.BuildConfig
 import app.vikey.R
@@ -23,11 +22,13 @@ import kotlin.math.abs
  * The Vikey keyboard: keys go through the same engine and driver as the Mac app (Engine/Driver),
  * and its edits are applied to the text field. Port of iOS/Keyboard/KeyboardViewController.swift.
  */
-class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.Listener {
+class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.Listener, ClipboardKeyboardView.Listener {
     private lateinit var driver: Driver
     private lateinit var root: FrameLayout
     private lateinit var keyboard: KeyboardView
     private var emojiView: EmojiKeyboardView? = null
+    private var clipboardView: ClipboardKeyboardView? = null
+    private var clipboardTick = 0L                  // last clipboard read; Android rate-limits reads, so poll sparingly
     /** The user's personal-dictionary shortcuts (Settings › Languages & input › Personal dictionary), like the
      *  system keyboard and iOS Text Replacements: "omw" → "On my way!". Only the current keyboard may read them. */
     private var textReplacements: Map<String, String> = emptyMap()
@@ -137,11 +138,13 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         emojiView?.let { if (it.visibility == View.VISIBLE) emojiClose() }
+        clipboardView?.let { if (it.visibility == View.VISIBLE) clipboardClose() }
         if (KeyboardView.searchTop != null && emojiView?.searching != true) { KeyboardView.searchTop = null; applyHeight() }
         loadSettings()
         startField(info)
         refresh()
         if (!restarting) loadTextReplacements()   // the user may have edited the personal dictionary
+        if (!restarting) pollClipboard()
         if (Diag.on) startStallWatch()
         if (Diag.on) KBLog.add("open: haptics=${keyboard.haptics} inputType=${info.inputType} ime=${info.imeOptions} width=${resources.configuration.screenWidthDp}")
     }
@@ -185,10 +188,10 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         suggestionsOn = b(Settings.SUGGESTIONS)
         autoCorrectOn = b(Settings.AUTO_CORRECT)
         KeyboardView.barOn = suggestionsOn || autoCorrectOn
+        KeyboardView.heightScale = when (p.getInt(Settings.KEYBOARD_HEIGHT, 1)) { 0 -> 0.88f; 2 -> 1.14f; else -> 1f }
         Diag.on = b(Settings.DIAGNOSTICS)
         keyboard.diagnostics = if (Diag.on) str(R.string.diag_hint) else null
         keyboard.haptics = haptics
-        keyboard.showsGlobe = if (Build.VERSION.SDK_INT >= 28) shouldOfferSwitchingToNextInputMethod() else true
         applyHeight()
     }
 
@@ -251,6 +254,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         val (title, blue) = returnTitle()
         keyboard.returnTitle = title; keyboard.returnIsBlue = blue
         emojiView?.dark = keyboard.dark
+        clipboardView?.dark = keyboard.dark
         if (emojiView?.searching == true) updateEmojiQuery()
     }
 
@@ -347,12 +351,10 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             }
             is KeyKind.Layer -> keyboard.layer = kind.l
             KeyKind.Language -> { lastCorrection = null; driver.manualSwitch(now); fieldLanguage = null; saveLanguage(); refresh() }
-            KeyKind.Globe -> if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false) else keyboardGlobeHold()
             KeyKind.Emoji -> showEmoji()
+            KeyKind.Clipboard -> showClipboard()
         }
     }
-
-    override fun keyboardGlobeHold() { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
 
     override fun keyboardBackspaceRepeat(count: Int) {
         // like the system keyboard: characters first, whole words after ~2 seconds of holding
@@ -639,6 +641,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     private fun showEmoji() {
         clearWord()
         driver.resetContext()
+        clipboardView?.visibility = View.GONE
         val ev = emojiView ?: EmojiKeyboardView(this).also { v ->
             v.listener = this
             root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
@@ -651,6 +654,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 
     private fun browseEmoji() {
         val ev = emojiView ?: return
+        clipboardView?.visibility = View.GONE
         KeyboardView.searchTop = null
         applyHeight()
         keyboard.visibility = View.INVISIBLE
@@ -666,6 +670,63 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         keyboard.visibility = View.VISIBLE
         keyboard.layer = KeyboardView.Layer.LETTERS
         updateAutoShift(lastContext ?: "")
+    }
+
+    // MARK: clipboard layer
+
+    /** Android 10+ hides clipboard contents from background apps; a current IME may read them, but sparingly. */
+    private fun pollClipboard() {
+        val t = SystemClock.uptimeMillis()
+        if (t - clipboardTick < 500) return
+        clipboardTick = t
+        try {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = cm.primaryClip ?: return
+            val sb = StringBuilder()
+            for (i in 0 until clip.itemCount) clip.getItemAt(i).coerceToText(this)?.let { sb.append(it) }
+            val text = sb.toString()
+            if (text.isNotEmpty()) ClipboardHistory.add(Settings.prefs(this), text)
+        } catch (_: Exception) {}   // some builds deny the read: the layer just keeps what it has
+    }
+
+    private fun showClipboard() {
+        clearWord()
+        driver.resetContext()
+        pollClipboard()
+        val cv = clipboardView ?: ClipboardKeyboardView(this).also { v ->
+            v.listener = this
+            root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
+            clipboardView = v
+        }
+        cv.dark = keyboard.dark; cv.haptics = keyboard.haptics; cv.feedback = keyboard.feedback
+        KeyboardView.searchTop = null
+        applyHeight()
+        cv.layoutParams = cv.layoutParams.apply { height = heightPx() }
+        cv.load()
+        keyboard.visibility = View.INVISIBLE
+        emojiView?.visibility = View.GONE
+        cv.visibility = View.VISIBLE
+        cv.bringToFront()
+    }
+
+    override fun clipboardClose() {
+        clipboardView?.visibility = View.GONE
+        keyboard.visibility = View.VISIBLE
+        keyboard.layer = KeyboardView.Layer.LETTERS
+        updateAutoShift(lastContext ?: "")
+    }
+
+    override fun clipboardInsert(text: String) {
+        ic?.commitText(text, 1)
+        driver.resetContext()
+        clearWord()
+        afterEdit(0, text)
+        clipboardClose()
+    }
+
+    override fun clipboardDeleteAll() {
+        ClipboardHistory.clear(Settings.prefs(this))
+        clipboardView?.load()
     }
 
     override fun emojiStartSearch() {

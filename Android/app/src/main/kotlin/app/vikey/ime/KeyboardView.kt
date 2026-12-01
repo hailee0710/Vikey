@@ -25,7 +25,7 @@ import kotlin.math.min
 sealed class KeyKind {
     data class Char(val c: String) : KeyKind()     // inserts this (letters stored lowercase)
     object Shift : KeyKind(); object Backspace : KeyKind(); object Space : KeyKind(); object Return : KeyKind()
-    object Globe : KeyKind(); object Language : KeyKind(); object Emoji : KeyKind()
+    object Language : KeyKind(); object Emoji : KeyKind(); object Clipboard : KeyKind()
     data class Layer(val l: KeyboardView.Layer) : KeyKind()
 }
 
@@ -48,7 +48,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun keyboardMoveCursor(by: Int)
         fun keyboardCursorModeEnded()
         fun keyboardPickSuggestion(index: Int)
-        fun keyboardGlobeHold()
     }
 
     var listener: Listener? = null
@@ -58,8 +57,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     var dark = false
         set(v) { if (field != v) { field = v; invalidate() } }
-    var showsGlobe = false
-        set(v) { if (field != v) { field = v; rebuild() } }
     var languageTitle = "Tiếng Việt"
         set(v) { if (field != v) { field = v; invalidate() } }
     var languageShort = "VI"
@@ -87,11 +84,16 @@ class KeyboardView(ctx: Context) : View(ctx) {
         /** Emoji search: the search field and a row of results take the top instead of the strip (dp). */
         var searchTop: Float? = null
         fun diagH(compact: Boolean) = if (Diag.on) (if (compact) 30f else 40f) else 0f
+        /** Height multiplier from Settings.KEYBOARD_HEIGHT (0 compact, 1 default, 2 tall). Scales the key rows only:
+         *  the strip stays 44 dp and the top gap keeps the strip's room, like the system keyboard's own sizes. */
+        var heightScale = 1f
         data class Metrics(val top: Float, val keyH: Float, val pitch: Float, val bottom: Float)
         fun metrics(compact: Boolean): Metrics {
             searchTop?.let { t -> return if (compact) Metrics(t, 34f, 40f, 4f) else Metrics(t, 43f, 54f, 3f) }
             val extra = diagH(compact) + (if (barOn) BAR_H else 0f)
-            return if (compact) Metrics(8f + extra, 34f, 40f, 4f) else Metrics(11f + extra - (if (barOn) 3f else 0f), 43f, 54f, 3f)
+            val s = heightScale
+            return if (compact) Metrics(8f + extra, 34f * s, 40f * s, 4f)
+                else Metrics(11f + extra - (if (barOn) 3f else 0f), 43f * s, 54f * s, 3f)
         }
         /** Keyboard height in dp. */
         fun keyboardHeight(compact: Boolean): Float { val m = metrics(compact); return m.top + 3 * m.pitch + m.keyH + m.bottom }
@@ -150,8 +152,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         fun chars(s: String) = s.map { KeyKind.Char(it.toString()) as KeyKind }
         val bottom = ArrayList<KeyKind>()
         bottom.add(if (layer == Layer.LETTERS) KeyKind.Layer(Layer.NUMBERS) else KeyKind.Layer(Layer.LETTERS))
-        bottom.add(KeyKind.Emoji)
-        if (showsGlobe) bottom.add(KeyKind.Globe)
+        if (!barOn) bottom.addAll(listOf(KeyKind.Emoji, KeyKind.Clipboard))   // with no strip they stay in the bottom row
         bottom.addAll(listOf(KeyKind.Language, KeyKind.Space, KeyKind.Return))
         return when (layer) {
             Layer.LETTERS -> listOf(chars("qwertyuiop"), chars("asdfghjkl"), listOf(KeyKind.Shift) + chars("zxcvbnm") + listOf(KeyKind.Backspace), bottom)
@@ -168,7 +169,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layoutKeys() }
-    fun relayout() { layoutKeys(); invalidate() }
+    /** The bottom row holds the emoji key only when there is no strip, so a barOn change needs a rebuild. */
+    private var builtBarOn = barOn
+    fun relayout() { if (builtBarOn != barOn) { builtBarOn = barOn; rebuild() } else layoutKeys(); invalidate() }
 
     private fun layoutKeys() {
         val W = width.toFloat()
@@ -226,6 +229,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     val sideInset get() = 6.67f * (width / (402 * d)) * d
     private fun barRect(): RectF { val dh = diagH(compact) * d; val side = sideInset; return RectF(side, dh + 2 * d, width - side, dh + (BAR_H - 2) * d) }
+    private fun barButtonW() = (BAR_H - 4) * d
+    /** The clipboard button on the left of the strip and the emoji one on the right; suggestions get what is between. */
+    private fun clipBtnRect(): RectF { val b = barRect(); val w = barButtonW(); return RectF(b.left, b.top, b.left + w, b.bottom) }
+    private fun emojiBtnRect(): RectF { val b = barRect(); val w = barButtonW(); return RectF(b.right - w, b.top, b.right, b.bottom) }
+    private fun suggestionsRect(): RectF { val b = barRect(); return RectF(clipBtnRect().right + 2 * d, b.top, emojiBtnRect().left - 2 * d, b.bottom) }
 
     // MARK: drawing
 
@@ -268,8 +276,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Backspace -> null to R.drawable.ic_delete
         KeyKind.Space -> (if (cursorMode) "" else languageTitle) to null
         KeyKind.Return -> if (returnTitle == null) null to R.drawable.ic_return else returnTitle to null
-        KeyKind.Globe -> null to R.drawable.ic_globe
         KeyKind.Emoji -> null to R.drawable.ic_emoji
+        KeyKind.Clipboard -> null to R.drawable.ic_clipboard
         KeyKind.Language -> languageShort to null
         is KeyKind.Layer -> (when (kind.l) { Layer.LETTERS -> "ABC"; Layer.NUMBERS -> "123"; Layer.SYMBOLS -> "#+=" }) to null
     }
@@ -299,7 +307,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun drawBar(c: Canvas) {
-        val b = barRect(); val w = b.width() / 3
+        val b = suggestionsRect(); val w = b.width() / 3
         val items = suggestions
         for (i in 0 until 3) {
             val it = items.getOrNull(i) ?: continue
@@ -315,6 +323,21 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val hidden = items.size < 2 || (items.getOrNull(i)?.highlighted == true) || (items.getOrNull(i + 1)?.highlighted == true)
             if (!hidden) c.drawRect(b.left + (i + 1) * w - 0.5f * d, b.top + b.height() * 0.28f, b.left + (i + 1) * w + 0.5f * d, b.top + b.height() * 0.72f, fill)
         }
+        // the emoji key, right of the suggestions
+        val e = emojiBtnRect()
+        if (emojiPointer >= 0) { fill.color = pressedColor; c.drawRoundRect(e, 8 * d, 8 * d, fill) }
+        barIcon(c, R.drawable.ic_emoji, e, fg)
+        // the clipboard key, left of the suggestions
+        val cl = clipBtnRect()
+        if (clipPointer >= 0) { fill.color = pressedColor; c.drawRoundRect(cl, 8 * d, 8 * d, fill) }
+        barIcon(c, R.drawable.ic_clipboard, cl, fg)
+    }
+
+    private fun barIcon(c: Canvas, id: Int, r: RectF, tint: Int) {
+        val dr = icon(id); dr.setTint(tint)
+        val sz = (19 * d * 1.25f).toInt()
+        val cx = r.centerX().toInt(); val cy = r.centerY().toInt()
+        dr.setBounds(cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2); dr.draw(c)
     }
 
     /** The balloon above a pressed letter: the key itself grows upward into a wider bubble. */
@@ -405,9 +428,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val i = e.actionIndex
                 if (e.getPointerId(i) == barPointer) barUp(e.getX(i), e.getY(i))
+                else if (e.getPointerId(i) == emojiPointer) { emojiPointer = -1; if (emojiBtnRect().contains(e.getX(i), e.getY(i))) listener?.keyboardDidTap(KeyKind.Emoji) }
+                else if (e.getPointerId(i) == clipPointer) { clipPointer = -1; if (clipBtnRect().contains(e.getX(i), e.getY(i))) listener?.keyboardDidTap(KeyKind.Clipboard) }
                 else if (e.getPointerId(i) == pointerId) touchKey?.let { finish(it) } ?: run { pointerId = -1 }
             }
-            MotionEvent.ACTION_CANCEL -> { touchKey?.let { release(it) }; barPointer = -1; barIndex = -1; reset() }
+            MotionEvent.ACTION_CANCEL -> { touchKey?.let { release(it) }; barPointer = -1; barIndex = -1; emojiPointer = -1; clipPointer = -1; reset() }
         }
         invalidate()
         return true
@@ -417,8 +442,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
         Diag.touches++
         Diag.touchStart = SystemClock.uptimeMillis()
         Diag.delayMs = max(Diag.delayMs, (Diag.touchStart - eventTime).toDouble())
-        if (barOn && searchTop == null && suggestions.isNotEmpty() && barRect().contains(x, y)) {   // the strip: picks on lift, like a UIButton
-            if (touchKey == null) { val i = barCell(x); if (i < suggestions.size) { barPointer = id; barIndex = i } }
+        if (barOn && searchTop == null && barRect().contains(x, y)) {   // the strip: picks on lift, like a UIButton
+            if (clipBtnRect().contains(x, y)) { clipPointer = id; return }
+            if (emojiBtnRect().contains(x, y)) { emojiPointer = id; return }
+            if (suggestions.isNotEmpty() && touchKey == null) { val i = barCell(x); if (i < suggestions.size) { barPointer = id; barIndex = i } }
             return
         }
         // a new touch while another is down: the earlier key is typed now (fast two-thumb typing). First, as it may
@@ -440,7 +467,6 @@ class KeyboardView(ctx: Context) : View(ctx) {
             KeyKind.Backspace -> { listener?.keyboardDidTap(KeyKind.Backspace); repeatCount = 0; startHold(450) { startRepeat() } }
             KeyKind.Space -> startHold(400) { enterCursorMode(lastX) }
             KeyKind.Shift -> listener?.keyboardDidTap(KeyKind.Shift)
-            KeyKind.Globe -> startHold(500) { listener?.keyboardGlobeHold(); touchKey?.let { release(it) }; reset() }
             is KeyKind.Layer -> {
                 // the system keyboard switches on touch-down and lets you slide onto a symbol
                 listener?.keyboardDidTap(kind)
@@ -451,8 +477,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         }
     }
 
-    private var barPointer = -1; private var barIndex = -1
-    private fun barCell(x: Float): Int { val b = barRect(); return ((x - b.left) / (b.width() / 3)).toInt().coerceIn(0, 2) }
+    private var barPointer = -1; private var barIndex = -1; private var emojiPointer = -1; private var clipPointer = -1
+    private fun barCell(x: Float): Int { val b = suggestionsRect(); return ((x - b.left) / (b.width() / 3)).toInt().coerceIn(0, 2) }
     /** Lift on the strip: pick the cell the finger went down on if it is still over it (sliding off cancels). */
     private fun barUp(x: Float, y: Float) {
         val i = barIndex; barPointer = -1; barIndex = -1
@@ -478,7 +504,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         tmp.set(c.frame); tmp.inset(2 * d, 2 * d)
         if (!tmp.contains(x, y)) return
         val nk = c.kind
-        if (nk == KeyKind.Globe || nk == KeyKind.Backspace || nk == KeyKind.Shift) return
+        if (nk == KeyKind.Backspace || nk == KeyKind.Shift) return
         release(current)
         touchKey = c; c.pressed = true
         cancelHold()

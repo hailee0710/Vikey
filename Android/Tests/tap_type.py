@@ -22,7 +22,8 @@ def layout(bar_on=True):
     x0 = side + (key + gap) * 1.5
     for i, c in enumerate("zxcvbnm"): rows[c] = (x0 + i * (key + gap) + key / 2, y(2))
     small = 43.3 * s * d; ret = 92.6 * s * d
-    names = ["\x10layer", "\x10emoji", "\x10globe", "\x01"]
+    # the strip holds the emoji button; without it the emoji key stays in the bottom row
+    names = ["\x10layer"] + ([] if bar_on else ["\x10emoji", "\x10clipboard"]) + ["\x01"]
     x = side
     for n in names: rows[n] = (x + small / 2, y(3)); x += small + gap
     rows[" "] = ((x + W - side - ret - gap) / 2, y(3)); rows["\n"] = (W - side - ret / 2, y(3))

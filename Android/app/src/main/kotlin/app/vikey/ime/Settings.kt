@@ -19,6 +19,7 @@ object Settings {
     const val SUGGESTIONS = "Suggestions"
     const val AUTO_CORRECT = "AutoCorrect"
     const val LANGUAGE = "Language"
+    const val KEYBOARD_HEIGHT = "KeyboardHeight"   // Int: 0 compact, 1 default, 2 tall
     const val DID_ONBOARD = "didOnboard"
     const val EMOJI_TONE = "emojiTone"
 
