@@ -58,6 +58,7 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit) {
     var suggestions by remember { pref(Settings.SUGGESTIONS) }
     var autoCorrect by remember { pref(Settings.AUTO_CORRECT) }
     var keyboardHeight by remember { mutableStateOf(prefs.getInt(Settings.KEYBOARD_HEIGHT, 1)) }
+    var themeMode by remember { mutableStateOf(prefs.getInt(Settings.THEME, Settings.THEME_SYSTEM)) }
     fun save(key: String, v: Boolean) = prefs.edit().putBoolean(key, v).apply()
     var added by remember { mutableStateOf(KeyboardStatus.isAdded(ctx)) }
     var selected by remember { mutableStateOf(KeyboardStatus.isSelected(ctx)) }
@@ -149,6 +150,25 @@ fun MainScreen(onReviewOnboarding: () -> Unit, onAcknowledgements: () -> Unit) {
                 ToggleRow(R.string.autocorrect, R.string.autocorrect_tip, autoCorrect) { autoCorrect = it; save(Settings.AUTO_CORRECT, it) }
                 ToggleRow(R.string.autocap, R.string.autocap_tip, autoCap) { autoCap = it; save(Settings.AUTO_CAPITALIZE, it) }
                 ToggleRow(R.string.haptics, R.string.haptics_tip, haptics) { haptics = it; save(Settings.HAPTICS, it) }
+                HorizontalDivider(Modifier.padding(start = 16.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Tip(R.string.theme, R.string.theme_tip, Modifier.weight(1f))
+                    var open by remember { mutableStateOf(false) }
+                    val modes = listOf(Settings.THEME_SYSTEM, Settings.THEME_LIGHT, Settings.THEME_DARK, Settings.THEME_BLACK, Settings.THEME_EINK)
+                    val names = listOf(stringResource(R.string.theme_system), stringResource(R.string.theme_light), stringResource(R.string.theme_dark), stringResource(R.string.theme_black), stringResource(R.string.theme_eink))
+                    Box {
+                        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(names[modes.indexOf(themeMode).coerceAtLeast(0)], maxLines = 1)
+                            Icon(Icons.Outlined.UnfoldMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(open, { open = false }) {
+                            modes.forEachIndexed { i, mode ->
+                                DropdownMenuItem({ Text(names[i]) }, { themeMode = mode; prefs.edit().putInt(Settings.THEME, mode).apply(); open = false }, leadingIcon = { if (themeMode == mode) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) })
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(start = 16.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tip(R.string.keyboard_height, R.string.keyboard_height_tip, Modifier.weight(1f))
                     var open by remember { mutableStateOf(false) }

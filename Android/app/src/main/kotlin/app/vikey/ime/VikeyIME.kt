@@ -111,7 +111,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
     override fun onCreateInputView(): View {
         KeyboardView.searchTop = null
         root = FrameLayout(this)
-        root.setBackgroundColor(if (isDark) 0xFF2B2B2D.toInt() else 0xFFD1D4DA.toInt())   // the system keyboard's background
+        root.setBackgroundColor(Palette.resolve(this).bg)   // the system keyboard's background
         root.setOnApplyWindowInsetsListener { v, insets ->   // keep the keys above the gesture bar
             // gesture nav: the IME's own back/switcher strip comes as captionBar, taller than the navigationBars handle
             val b = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.navigationBars() or android.view.WindowInsets.Type.captionBar()).bottom else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
@@ -245,16 +245,16 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
 
     private val now get() = SystemClock.uptimeMillis() / 1000.0
 
-    private val isDark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private fun refresh() {
-        keyboard.dark = isDark
-        root.setBackgroundColor(if (isDark) 0xFF2B2B2D.toInt() else 0xFFD1D4DA.toInt())
+        val palette = Palette.resolve(this)
+        keyboard.palette = palette
+        root.setBackgroundColor(palette.bg)
         keyboard.languageTitle = if (driver.language == 1) "Tiếng Việt" else "English"
         keyboard.languageShort = if (driver.language == 1) "VI" else "EN"
         val (title, blue) = returnTitle()
         keyboard.returnTitle = title; keyboard.returnIsBlue = blue
-        emojiView?.dark = keyboard.dark
-        clipboardView?.dark = keyboard.dark
+        emojiView?.palette = palette
+        clipboardView?.palette = palette
         if (emojiView?.searching == true) updateEmojiQuery()
     }
 
@@ -647,7 +647,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
             emojiView = v
         }
-        ev.dark = keyboard.dark; ev.haptics = keyboard.haptics; ev.feedback = keyboard.feedback
+        ev.palette = keyboard.palette; ev.haptics = keyboard.haptics; ev.feedback = keyboard.feedback
         ev.load()
         browseEmoji()
     }
@@ -698,7 +698,7 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
             clipboardView = v
         }
-        cv.dark = keyboard.dark; cv.haptics = keyboard.haptics; cv.feedback = keyboard.feedback
+        cv.palette = keyboard.palette; cv.haptics = keyboard.haptics; cv.feedback = keyboard.feedback
         KeyboardView.searchTop = null
         applyHeight()
         cv.layoutParams = cv.layoutParams.apply { height = heightPx() }

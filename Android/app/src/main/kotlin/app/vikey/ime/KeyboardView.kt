@@ -55,8 +55,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; rebuild() } }
     var shift: Shift = Shift.OFF
         set(v) { if (field != v) { field = v; invalidate() } }
-    var dark = false
-        set(v) { if (field != v) { field = v; invalidate() } }
+    /** The active color palette (light/dark/OLED/e-ink). Setting it recolors the next draw. */
+    var palette: Palette = Palette.light
+        set(v) { if (field !== v) { field = v; invalidate() } }
+    val dark get() = palette.isDark
     var languageTitle = "Tiếng Việt"
         set(v) { if (field != v) { field = v; invalidate() } }
     var languageShort = "VI"
@@ -134,6 +136,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private val alternatesRect = RectF()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1 * resources.displayMetrics.density }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val tmp = RectF()
     private val path = Path()
@@ -237,11 +240,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     // MARK: drawing
 
-    private val brand get() = if (dark) Color.rgb(158, 153, 255) else Color.rgb(79, 69, 229)
-    private val keyColor get() = if (dark) Color.rgb(107, 107, 107) else Color.WHITE
-    private val pressedColor get() = if (dark) Color.rgb(148, 148, 148) else Color.rgb(189, 194, 204)
-    private val fg get() = if (dark) Color.WHITE else Color.BLACK
-    private val secondary get() = if (dark) Color.argb(153, 255, 255, 255) else Color.argb(153, 60, 60, 67)
+    private val brand get() = palette.brand
+    private val keyColor get() = palette.key
+    private val pressedColor get() = palette.pressed
+    private val fg get() = palette.fg
+    private val secondary get() = palette.secondary
+    /** The return key's filled "go/search/send" look: system action blue with white ink, like iOS. */
+    private val actionBlue = Color.rgb(0, 122, 255)
+    private val actionBlueInk = Color.WHITE
 
     override fun onDraw(c: Canvas) {
         val W = width.toFloat()
@@ -254,16 +260,21 @@ class KeyboardView(ctx: Context) : View(ctx) {
         } }
         // keys
         val r = 8.5f * d
+        val showBorder = palette.border != Color.TRANSPARENT
         for (k in keys) {
-            var bg = keyColor; var tint = fg
-            if (k.kind == KeyKind.Return && returnIsBlue) { bg = Color.rgb(0, 122, 255); tint = Color.WHITE }
+            var bg = if (isModifier(k.kind)) palette.modifierKey else keyColor
+            var tint = fg
+            if (k.kind == KeyKind.Return && returnIsBlue) { bg = actionBlue; tint = actionBlueInk }
             if (k.kind == KeyKind.Language) tint = brand
-            if (cursorMode) bg = if (dark) Color.rgb(82, 82, 82) else Color.rgb(237, 237, 237)
+            if (cursorMode) bg = palette.modifierKey
             if (k.pressed) bg = pressedColor
-            // the 1 pt shadow under each key (black at 0.22, like iOS)
-            fill.color = Color.argb(56, 0, 0, 0)
-            tmp.set(k.frame); tmp.offset(0f, d); c.drawRoundRect(tmp, r, r, fill)
+            // the 1 pt shadow under each key (black at 0.22, like iOS); e-ink has none and uses the outline
+            if (palette.shadow != Color.TRANSPARENT) {
+                fill.color = palette.shadow
+                tmp.set(k.frame); tmp.offset(0f, d); c.drawRoundRect(tmp, r, r, fill)
+            }
             fill.color = bg; c.drawRoundRect(k.frame, r, r, fill)
+            if (showBorder) { stroke.color = palette.border; c.drawRoundRect(k.frame, r, r, stroke) }
             drawLabel(c, k, tint)
         }
         popupKey?.let { drawPopup(c, it) }
@@ -313,7 +324,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             val it = items.getOrNull(i) ?: continue
             tmp.set(b.left + i * w + 2 * d, b.top + 2 * d, b.left + (i + 1) * w - 2 * d, b.bottom - 2 * d)
             if (it.highlighted) { fill.color = keyColor; c.drawRoundRect(tmp, 8 * d, 8 * d, fill) }
-            text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 17 * d
+            text.color = if (it.highlighted) brand else fg; text.typeface = Typeface.DEFAULT; text.textSize = 17 * d
             var s = if (it.quoted) "“${it.text}”" else it.text
             while (text.measureText(s) > tmp.width() - 8 * d && s.length > 3) s = s.substring(0, s.length / 2 - 1) + "…" + s.substring(s.length / 2 + 1)
             c.drawText(s, tmp.centerX(), tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
@@ -348,8 +359,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (bubble.left < d) bubble.offset(d - bubble.left, 0f)
         if (bubble.right > width - d) bubble.offset(width - d - bubble.right, 0f)
         val label = label(key.kind).first ?: return
-        fill.color = keyColor
-        fill.setShadowLayer(3 * d, 0f, d, Color.argb(71, 0, 0, 0))
+        fill.color = palette.popup
+        fill.setShadowLayer(3 * d, 0f, d, palette.shadow)
         if (bubble.top < 0) {
             // no room above (top row, no strip): a widened key that grows to the top edge
             tmp.set(bubble.left, 0f, bubble.right, k.bottom)
@@ -380,16 +391,23 @@ class KeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun drawAlternates(c: Canvas) {
-        fill.color = keyColor
-        fill.setShadowLayer(4 * d, 0f, d, Color.argb(71, 0, 0, 0))
+        fill.color = palette.popup
+        fill.setShadowLayer(4 * d, 0f, d, palette.shadow)
         c.drawRoundRect(alternatesRect, 10 * d, 10 * d, fill); fill.clearShadowLayer()
+        if (palette.border != Color.TRANSPARENT) { stroke.color = palette.border; c.drawRoundRect(alternatesRect, 10 * d, 10 * d, stroke) }
         val w = 34 * d
         for ((i, s) in alternates.withIndex()) {
             tmp.set(alternatesRect.left + 4 * d + i * w, alternatesRect.top, alternatesRect.left + 4 * d + (i + 1) * w, alternatesRect.bottom)
-            if (i == alternateIndex) { fill.color = Color.rgb(0, 122, 255); tmp.inset(d, 5 * d); c.drawRoundRect(tmp, 7 * d, 7 * d, fill); tmp.inset(-d, -5 * d) }
+            if (i == alternateIndex) { fill.color = brand; tmp.inset(d, 5 * d); c.drawRoundRect(tmp, 7 * d, 7 * d, fill); tmp.inset(-d, -5 * d) }
             text.color = if (i == alternateIndex) Color.WHITE else fg; text.typeface = Typeface.DEFAULT; text.textSize = 24 * d
             c.drawText(s, tmp.centerX(), tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
+    }
+
+    /** Non-character keys get the modifier fill in every palette (space stays a character key, like mini_qwerty). */
+    private fun isModifier(kind: KeyKind) = when (kind) {
+        is KeyKind.Char, KeyKind.Space -> false
+        else -> true
     }
 
     // MARK: touches

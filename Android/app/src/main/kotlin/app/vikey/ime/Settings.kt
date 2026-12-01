@@ -20,6 +20,12 @@ object Settings {
     const val AUTO_CORRECT = "AutoCorrect"
     const val LANGUAGE = "Language"
     const val KEYBOARD_HEIGHT = "KeyboardHeight"   // Int: 0 compact, 1 default, 2 tall
+    const val THEME = "Theme"                       // Int: one of the THEME_* values below
+    const val THEME_SYSTEM = 0
+    const val THEME_LIGHT = 1
+    const val THEME_DARK = 2
+    const val THEME_BLACK = 3                       // OLED: pure-black page
+    const val THEME_EINK = 4                        // e-ink: white page, black outlines, no accent
     const val DID_ONBOARD = "didOnboard"
     const val EMOJI_TONE = "emojiTone"
 

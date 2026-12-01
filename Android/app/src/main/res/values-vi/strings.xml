@@ -47,6 +47,13 @@
     <string name="height_compact">Thu gọn</string>
     <string name="height_default">Mặc định</string>
     <string name="height_tall">Cao</string>
+    <string name="theme">Giao diện</string>
+    <string name="theme_tip">Màu của bàn phím. Hệ thống theo chế độ sáng/tối của điện thoại. Đen tắt hẳn nền cho màn hình OLED, còn Giấy điện tử là trang trắng viền đen cho máy đọc sách.</string>
+    <string name="theme_system">Hệ thống</string>
+    <string name="theme_light">Sáng</string>
+    <string name="theme_dark">Tối</string>
+    <string name="theme_black">Đen</string>
+    <string name="theme_eink">Giấy điện tử</string>
     <string name="sec_debug">Gỡ lỗi</string>
     <string name="diagnostics">Hiện thông số</string>
     <string name="diagnostics_tip">Phía trên các phím hiện thời gian xử lý mỗi lần chạm, số lần rung và số lần chạm Android gửi tới, và ghi vào nhật ký. Nhật ký không chứa chữ bạn gõ, chỉ có thời gian và loại phím (chữ, dấu cách, xoá…).</string>

@@ -49,6 +49,13 @@
     <string name="height_compact">Compact</string>
     <string name="height_default">Default</string>
     <string name="height_tall">Tall</string>
+    <string name="theme">Appearance</string>
+    <string name="theme_tip">The keyboard\u2019s colors. System follows the phone\u2019s light and dark mode. Black turns the background off for OLED screens, and E-ink is a white page with black outlines for e-paper.</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_black">Black</string>
+    <string name="theme_eink">E-ink</string>
     <string name="sec_debug">Diagnostics</string>
     <string name="diagnostics">Show timings</string>
     <string name="diagnostics_tip">Shows the time each key press takes, the number of haptics and the touches Android sends, above the keys, and writes them to a log. The log never contains what you type, only timings and the key kind (letter, space, delete…).</string>

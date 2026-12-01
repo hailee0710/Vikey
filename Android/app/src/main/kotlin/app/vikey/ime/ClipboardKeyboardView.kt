@@ -31,8 +31,8 @@ class ClipboardKeyboardView(ctx: Context) : View(ctx) {
     var listener: Listener? = null
     var haptics = false
     var feedback: KeyHaptics? = null
-    var dark = false
-        set(v) { if (field != v) { field = v; invalidate() } }
+    var palette: Palette = Palette.light
+        set(v) { if (field !== v) { field = v; invalidate() } }
 
     companion object { private const val MARGIN = 8f }
 
@@ -60,10 +60,9 @@ class ClipboardKeyboardView(ctx: Context) : View(ctx) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT }
     private val tmp = RectF()
 
-    private val fg get() = if (dark) Color.WHITE else Color.BLACK
-    private val secondary get() = if (dark) Color.argb(153, 255, 255, 255) else Color.argb(153, 60, 60, 67)
-    private val keyColor get() = if (dark) Color.rgb(107, 107, 107) else Color.WHITE
-    private val brand = Color.rgb(79, 69, 229)
+    private val fg get() = palette.fg
+    private val secondary get() = palette.secondary
+    private val keyColor get() = palette.key
 
     /** Re-reads the history (the IME calls this whenever the clipboard layer opens). */
     fun load() {
@@ -151,8 +150,12 @@ class ClipboardKeyboardView(ctx: Context) : View(ctx) {
         for (cell in cells) {
             val r = RectF(cell.rect); r.offset(0f, -scrollY)
             if (r.bottom < listTop || r.top > height) continue
-            if (pressed === cell) { fill.color = if (dark) Color.argb(64, 255, 255, 255) else Color.argb(40, 0, 0, 0); c.drawRoundRect(r, 10 * d, 10 * d, fill) }
+            if (pressed === cell) { fill.color = palette.pressed; c.drawRoundRect(r, 10 * d, 10 * d, fill) }
             else { fill.color = keyColor; c.drawRoundRect(r, 10 * d, 10 * d, fill) }
+            if (palette.border != Color.TRANSPARENT) {
+                val s = Paint(fill).apply { style = Paint.Style.STROKE; strokeWidth = d; color = palette.border }
+                c.drawRoundRect(r, 10 * d, 10 * d, s)
+            }
             text.color = fg
             var ty = r.top + 14 * d
             for (line in cell.lines) {

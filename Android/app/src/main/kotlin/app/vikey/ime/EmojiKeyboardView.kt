@@ -37,8 +37,9 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
     }
     var listener: Listener? = null
     var haptics = false
-    var dark = false
-        set(v) { if (field != v) { field = v; invalidate() } }
+    var palette: Palette = Palette.light
+        set(v) { if (field !== v) { field = v; invalidate() } }
+    private val dark get() = palette.isDark
     var searching = false; private set
     var feedback: KeyHaptics? = null
 
@@ -75,9 +76,9 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val tmp = RectF()
 
-    private val fg get() = if (dark) Color.WHITE else Color.BLACK
-    private val secondary get() = if (dark) Color.argb(153, 255, 255, 255) else Color.argb(153, 60, 60, 67)
-    private val brand = Color.rgb(79, 69, 229)
+    private val fg get() = palette.fg
+    private val secondary get() = palette.secondary
+    private val brand get() = palette.brand
 
     /** Builds the categories (the index loads in the background when the keyboard opens, so this is quick). */
     fun load() {
@@ -224,14 +225,18 @@ class EmojiKeyboardView(ctx: Context) : View(ctx) {
     }
 
     private fun drawSkinPopup(c: Canvas) {
-        fill.color = if (dark) Color.rgb(92, 92, 92) else Color.WHITE
-        fill.setShadowLayer(6 * d, 0f, 2 * d, Color.argb(77, 0, 0, 0))
+        fill.color = palette.popup
+        if (palette.shadow != Color.TRANSPARENT) fill.setShadowLayer(6 * d, 0f, 2 * d, palette.shadow)
         c.drawRoundRect(skinRect, 12 * d, 12 * d, fill); fill.clearShadowLayer()
+        if (palette.border != Color.TRANSPARENT) {
+            val s = Paint(fill).apply { style = Paint.Style.STROKE; strokeWidth = d; color = palette.border }
+            c.drawRoundRect(skinRect, 12 * d, 12 * d, s)
+        }
         val w = 44 * d
         text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 30 * d
         for ((i, s) in skinItems.withIndex()) {
             tmp.set(skinRect.left + 4 * d + i * w, skinRect.top + 4 * d, skinRect.left + 4 * d + (i + 1) * w, skinRect.top + 48 * d)
-            if (i == skinIndex) { fill.color = Color.argb(64, 79, 69, 229); tmp.inset(d, d); c.drawRoundRect(tmp, 8 * d, 8 * d, fill); tmp.inset(-d, -d) }
+            if (i == skinIndex) { fill.color = Color.argb(64, Color.red(brand), Color.green(brand), Color.blue(brand)); tmp.inset(d, d); c.drawRoundRect(tmp, 8 * d, 8 * d, fill); tmp.inset(-d, -d) }
             c.drawText(s, tmp.centerX(), tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
     }
