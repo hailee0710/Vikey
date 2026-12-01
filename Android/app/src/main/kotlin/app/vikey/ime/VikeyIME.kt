@@ -260,8 +260,8 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         root.setBackgroundColor(palette.bg)
         keyboard.languageTitle = if (driver.language == 1) "Tiếng Việt" else "English"
         keyboard.languageShort = if (driver.language == 1) "VI" else "EN"
-        val (title, blue) = returnTitle()
-        keyboard.returnTitle = title; keyboard.returnIsBlue = blue
+        val (title, icon, blue) = returnTitle()
+        keyboard.returnTitle = title; keyboard.returnIcon = icon; keyboard.returnIsBlue = blue
         emojiView?.palette = palette
         clipboardView?.palette = palette
         if (emojiView?.searching == true) updateEmojiQuery()
@@ -273,15 +273,15 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
      *  for an action, so it cannot be the gate here. */
     private val enterAction get() = imeOptions and EditorInfo.IME_MASK_ACTION
     private val hasEnterAction get() = enterAction != EditorInfo.IME_ACTION_NONE && enterAction != EditorInfo.IME_ACTION_UNSPECIFIED
-    private fun returnTitle(): Pair<String?, Boolean> {
-        if (!hasEnterAction) return null to false
+    private fun returnTitle(): Triple<String?, Int?, Boolean> {
+        if (!hasEnterAction) return Triple(null, null, false)
         return when (enterAction) {
-            EditorInfo.IME_ACTION_GO -> str(R.string.ret_go) to true
-            EditorInfo.IME_ACTION_SEARCH -> str(R.string.ret_search) to true
-            EditorInfo.IME_ACTION_SEND -> str(R.string.ret_send) to true
-            EditorInfo.IME_ACTION_DONE -> str(R.string.ret_done) to true
-            EditorInfo.IME_ACTION_NEXT -> str(R.string.ret_next) to false
-            else -> null to false
+            EditorInfo.IME_ACTION_GO -> Triple(str(R.string.ret_go), null, true)
+            EditorInfo.IME_ACTION_SEARCH -> Triple(null, R.drawable.ic_search, true)   // an icon, not the word
+            EditorInfo.IME_ACTION_SEND -> Triple(null, R.drawable.ic_send, true)
+            EditorInfo.IME_ACTION_DONE -> Triple(str(R.string.ret_done), null, true)
+            EditorInfo.IME_ACTION_NEXT -> Triple(str(R.string.ret_next), null, false)
+            else -> Triple(null, null, false)
         }
     }
 

@@ -5,8 +5,6 @@
     <string name="subtype_vi">Vietnamese (Vikey)</string>
     <string name="diag_hint">Type to see diagnostics</string>
     <string name="ret_go">go</string>
-    <string name="ret_search">search</string>
-    <string name="ret_send">send</string>
     <string name="ret_done">done</string>
     <string name="ret_next">next</string>
 

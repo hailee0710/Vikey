@@ -67,6 +67,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     var returnTitle: String? = null      // null: the return arrow
         set(v) { if (field != v) { field = v; invalidate() } }
+    var returnIcon: Int? = null          // an icon instead of the word (search/send); wins over returnTitle
+        set(v) { if (field != v) { field = v; invalidate() } }
     var returnIsBlue = false
         set(v) { if (field != v) { field = v; invalidate() } }
     var haptics = false
@@ -289,7 +291,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
         KeyKind.Shift -> null to (if (shift == Shift.LOCKED) R.drawable.ic_capslock else if (shift == Shift.ON) R.drawable.ic_shift_fill else R.drawable.ic_shift)
         KeyKind.Backspace -> null to R.drawable.ic_delete
         KeyKind.Space -> (if (cursorMode) "" else languageTitle) to null
-        KeyKind.Return -> if (returnTitle == null) null to R.drawable.ic_return else returnTitle to null
+        KeyKind.Return -> when {
+            returnIcon != null -> null to returnIcon
+            returnTitle == null -> null to R.drawable.ic_return
+            else -> returnTitle to null
+        }
         KeyKind.Emoji -> null to R.drawable.ic_emoji
         KeyKind.Clipboard -> null to R.drawable.ic_clipboard
         KeyKind.Language -> languageShort to null
