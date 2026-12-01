@@ -265,7 +265,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             var bg = if (isModifier(k.kind)) palette.modifierKey else keyColor
             var tint = fg
             if (k.kind == KeyKind.Return && returnIsBlue) { bg = actionBlue; tint = actionBlueInk }
-            if (k.kind == KeyKind.Language) tint = brand
+            if (k.kind == KeyKind.Language || isToneKey(k.kind)) tint = brand
             if (cursorMode) bg = palette.modifierKey
             if (k.pressed) bg = pressedColor
             // the 1 pt shadow under each key (black at 0.22, like iOS); e-ink has none and uses the outline
@@ -359,13 +359,14 @@ class KeyboardView(ctx: Context) : View(ctx) {
         if (bubble.left < d) bubble.offset(d - bubble.left, 0f)
         if (bubble.right > width - d) bubble.offset(width - d - bubble.right, 0f)
         val label = label(key.kind).first ?: return
+        val labelTint = if (isToneKey(key.kind)) brand else fg
         fill.color = palette.popup
         fill.setShadowLayer(3 * d, 0f, d, palette.shadow)
         if (bubble.top < 0) {
             // no room above (top row, no strip): a widened key that grows to the top edge
             tmp.set(bubble.left, 0f, bubble.right, k.bottom)
             c.drawRoundRect(tmp, 10 * d, 10 * d, fill); fill.clearShadowLayer()
-            text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 30 * d
+            text.color = labelTint; text.typeface = Typeface.DEFAULT; text.textSize = 30 * d
             c.drawText(label, tmp.centerX(), tmp.top + tmp.height() * 0.35f - (text.descent() + text.ascent()) / 2, text)
             return
         }
@@ -386,7 +387,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
         path.quadTo(bubble.left, bubble.top, bubble.left + r, bubble.top)
         path.close()
         c.drawPath(path, fill); fill.clearShadowLayer()
-        text.color = fg; text.typeface = Typeface.DEFAULT; text.textSize = 38 * d
+        text.color = labelTint; text.typeface = Typeface.DEFAULT; text.textSize = 38 * d
         c.drawText(label, bubble.centerX(), bubble.top + (bubble.height() - 8 * d) / 2 + 2 * d - (text.descent() + text.ascent()) / 2, text)
     }
 
@@ -408,6 +409,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun isModifier(kind: KeyKind) = when (kind) {
         is KeyKind.Char, KeyKind.Space -> false
         else -> true
+    }
+
+    /** The Telex tone keys (s f r x j z): their letters wear the brand indigo like the VI key, so the keys that
+     *  add a diacritic stand out from the plain letters. Only on the letters layer — punctuation on the number and
+     *  symbol layers shares these letters' spelling but adds no tone. */
+    private fun isToneKey(kind: KeyKind): Boolean {
+        if (layer != Layer.LETTERS) return false
+        val c = (kind as? KeyKind.Char)?.c ?: return false
+        return c.length == 1 && c[0].lowercaseChar() in "sfrxjz"
     }
 
     // MARK: touches
