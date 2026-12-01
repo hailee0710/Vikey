@@ -396,10 +396,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
         c.drawRoundRect(alternatesRect, 10 * d, 10 * d, fill); fill.clearShadowLayer()
         if (palette.border != Color.TRANSPARENT) { stroke.color = palette.border; c.drawRoundRect(alternatesRect, 10 * d, 10 * d, stroke) }
         val w = 34 * d
+        // the base form (index 0) stays ink; every other letter is a diacritic form (ă, â, á…, đ), drawn in the
+        // brand indigo like the VI key so the accented options stand out from the plain key.
+        val base = alternates.firstOrNull()
         for ((i, s) in alternates.withIndex()) {
             tmp.set(alternatesRect.left + 4 * d + i * w, alternatesRect.top, alternatesRect.left + 4 * d + (i + 1) * w, alternatesRect.bottom)
             if (i == alternateIndex) { fill.color = brand; tmp.inset(d, 5 * d); c.drawRoundRect(tmp, 7 * d, 7 * d, fill); tmp.inset(-d, -5 * d) }
-            text.color = if (i == alternateIndex) Color.WHITE else fg; text.typeface = Typeface.DEFAULT; text.textSize = 24 * d
+            val accented = s.isNotEmpty() && s[0].isLetter() && s != base
+            text.color = if (i == alternateIndex) Color.WHITE else if (accented) brand else fg
+            text.typeface = Typeface.DEFAULT; text.textSize = 24 * d
             c.drawText(s, tmp.centerX(), tmp.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
     }
