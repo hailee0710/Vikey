@@ -1,6 +1,7 @@
 package app.vikey.ime
 
 import android.content.res.Configuration
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -243,6 +244,14 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         return !(isWebField || isPasswordField)
     }
 
+    private companion object { const val DEL_CHAR = "\u007F" }   // what a terminal reads as Backspace in a raw commit
+
+    /** A terminal emulator takes raw key input instead of holding a text buffer: it declares no input class
+     *  (InputType.TYPE_NULL) and reports no caret position (the cursor lives in the pty, not the view). Its text is
+     *  written key by key, so our edits must arrive as one ordered commit — see [apply]. Mirrors mini_qwerty. */
+    private val isRawKeyEditor: Boolean
+        get() = inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL && cursorPos < 0
+
     private val now get() = SystemClock.uptimeMillis() / 1000.0
 
     private fun refresh() {
@@ -258,10 +267,15 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         if (emojiView?.searching == true) updateEmojiQuery()
     }
 
-    private val hasEnterAction get() = imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE == 0
+    /** The editor's requested action (search/send/go/done/next…), or NONE/UNSPECIFIED. Like iOS returnKeyType and
+     *  mini_qwerty, the action alone decides Enter: a multi-line field that still carries IME_ACTION_SEARCH must search,
+     *  not insert a newline. The framework's IME_FLAG_NO_ENTER_ACTION is set for multi-line fields even when they ask
+     *  for an action, so it cannot be the gate here. */
+    private val enterAction get() = imeOptions and EditorInfo.IME_MASK_ACTION
+    private val hasEnterAction get() = enterAction != EditorInfo.IME_ACTION_NONE && enterAction != EditorInfo.IME_ACTION_UNSPECIFIED
     private fun returnTitle(): Pair<String?, Boolean> {
         if (!hasEnterAction) return null to false
-        return when (imeOptions and EditorInfo.IME_MASK_ACTION) {
+        return when (enterAction) {
             EditorInfo.IME_ACTION_GO -> str(R.string.ret_go) to true
             EditorInfo.IME_ACTION_SEARCH -> str(R.string.ret_search) to true
             EditorInfo.IME_ACTION_SEND -> str(R.string.ret_send) to true
@@ -331,11 +345,11 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             KeyKind.Space -> { if (!autoCorrectAtBreak()) spaceKey(); clearWord() }
             KeyKind.Return -> {
                 clearWord()
-                if (hasEnterAction && (imeOptions and EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NONE && (imeOptions and EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                if (hasEnterAction) {
                     if (!isPasswordField) {   // the word ends first, as on iOS ("server" was searched for as "sẻver")
                         val e = driver.typeCharacter("\n", now); apply(Edit(e.deleteCount, e.text.removeSuffix("\n"), e.languageChanged))
                     }
-                    driver.resetContext(); ic?.performEditorAction(imeOptions and EditorInfo.IME_MASK_ACTION)
+                    driver.resetContext(); ic?.performEditorAction(enterAction)
                 } else type("\n")
             }
             KeyKind.Backspace -> {
@@ -354,6 +368,11 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
             KeyKind.Emoji -> showEmoji()
             KeyKind.Clipboard -> showClipboard()
         }
+    }
+
+    /** A long press on the EN/VI key opens Vikey's own settings instead of switching language. */
+    override fun keyboardLanguageLongPress() {
+        startActivity(Intent(this, app.vikey.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun keyboardBackspaceRepeat(count: Int) {
@@ -449,8 +468,14 @@ class VikeyIME : InputMethodService(), KeyboardView.Listener, EmojiKeyboardView.
         }
         val c = ic
         c?.beginBatchEdit()
-        if (deletes > 0) c?.deleteSurroundingText(deletes, 0)
-        if (insert.isNotEmpty()) c?.commitText(insert, 1)
+        // A raw-key editor (a terminal emulator: TYPE_NULL, no text buffer, no caret) carries out deleteSurroundingText
+        // by firing KEYCODE_DEL key events on its own UI thread, so those land *after* the text we commit from this one
+        // and the word eats its own tail ("tiếng" → "tieng" at random). Its commitText path writes synchronously, so
+        // fold the deletions into that same commit as DEL characters: one ordered write, nothing to race (mini_qwerty).
+        val foldDeletes = deletes > 0 && isRawKeyEditor
+        if (deletes > 0 && !foldDeletes) c?.deleteSurroundingText(deletes, 0)
+        val commit = if (foldDeletes) DEL_CHAR.repeat(deletes) + insert else insert
+        if (commit.isNotEmpty()) c?.commitText(commit, 1)
         c?.endBatchEdit()
         Diag.edits += deletes + (if (insert.isEmpty()) 0 else 1)
         if (e.languageChanged) { saveLanguage(); refresh() }

@@ -43,6 +43,8 @@ class KeyboardView(ctx: Context) : View(ctx) {
 
     interface Listener {
         fun keyboardDidTap(kind: KeyKind)
+        /** A long press on the EN/VI key: opens Vikey's settings instead of switching language. */
+        fun keyboardLanguageLongPress()
         fun keyboardInsertAlternate(text: String)
         fun keyboardBackspaceRepeat(count: Int)
         fun keyboardMoveCursor(by: Int)
@@ -122,6 +124,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private var touchKey: Key? = null
     private var touchStartX = 0f; private var touchStartY = 0f
     private var slideFromLayer = false
+    private var languageHeld = false            // EN/VI long-press already opened settings; lift must not also switch
     private val handler = Handler(Looper.getMainLooper())
     private var hold: Runnable? = null
     private var repeatCount = 0
@@ -494,6 +497,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
             }
             KeyKind.Backspace -> { listener?.keyboardDidTap(KeyKind.Backspace); repeatCount = 0; startHold(450) { startRepeat() } }
             KeyKind.Space -> startHold(400) { enterCursorMode(lastX) }
+            KeyKind.Language -> startHold(450) { languageHeld = true; listener?.keyboardLanguageLongPress() }
             KeyKind.Shift -> listener?.keyboardDidTap(KeyKind.Shift)
             is KeyKind.Layer -> {
                 // the system keyboard switches on touch-down and lets you slide onto a symbol
@@ -555,6 +559,10 @@ class KeyboardView(ctx: Context) : View(ctx) {
             alternatesFor = null
         } else when (val kind = k.kind) {
             KeyKind.Backspace, KeyKind.Shift, is KeyKind.Layer -> {}   // handled on touch-down
+            KeyKind.Language -> if (!languageHeld) {   // a long press already opened settings; don't also switch
+                lastTapPoint = touchStartX / d to touchStartY / d
+                listener?.keyboardDidTap(kind)
+            }
             else -> {
                 lastTapPoint = touchStartX / d to touchStartY / d
                 listener?.keyboardDidTap(kind)
@@ -567,7 +575,7 @@ class KeyboardView(ctx: Context) : View(ctx) {
     private fun reset() {
         cancelHold()
         pointerId = -1; touchKey = null; slideFromLayer = false
-        popupKey = null; alternatesFor = null
+        popupKey = null; alternatesFor = null; languageHeld = false
         if (cursorMode) { cursorMode = false; listener?.keyboardCursorModeEnded() }
     }
 
