@@ -26,7 +26,13 @@ def layout(bar_on=True):
     names = ["\x10layer"] + ([] if bar_on else ["\x10emoji", "\x10clipboard"]) + ["\x01"]
     x = side
     for n in names: rows[n] = (x + small / 2, y(3)); x += small + gap
-    rows[" "] = ((x + W - side - ret - gap) / 2, y(3)); rows["\n"] = (W - side - ret / 2, y(3))
+    # Gboard-style , and . on either side of the space bar (letters layer, only with the strip)
+    small_total = len(names) + (2 if bar_on else 0)       # + , and .
+    space_w = W - 2 * side - ret - small_total * small - (small_total + 1) * gap
+    if bar_on: rows[","] = (x + small / 2, y(3)); x += small + gap
+    rows[" "] = (x + space_w / 2, y(3)); x += space_w + gap
+    if bar_on: rows["."] = (x + small / 2, y(3))
+    rows["\n"] = (W - side - ret / 2, y(3))
     # number layer: row0 digits, row2 .,?!' five wide keys between the function keys
     for i, c in enumerate("1234567890"): rows["#" + c] = (side + i * (key + gap) + key / 2, y(0))
     for i, c in enumerate("-/:;()$&@\""): rows["#" + c] = (side + i * (key + gap) + key / 2, y(1))
@@ -52,7 +58,9 @@ def type_text(text, top=None, bar_on=True, delay=0.06):
     top = top or ime_top(); L = layout(bar_on); cmds = []; layer = "abc"
     for ch in text:
         low = ch.lower()
-        if low in L and not (ch.isdigit()):
+        # the bottom-row , and . exist on the letters layer only (they sit beside the space bar)
+        bottom_punct = ch in ",." and layer == "abc"
+        if low in L and not (ch.isdigit()) and (ch not in ",." or bottom_punct):
             if layer != "abc": cmds.append(("\x10layer", L["\x10layer"])); layer = "abc"
             if ch.isupper(): cmds.append(("shift", L["\x10shift"]))
             cmds.append((ch, L[low]))

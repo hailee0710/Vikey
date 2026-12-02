@@ -161,7 +161,15 @@ class KeyboardView(ctx: Context) : View(ctx) {
         val bottom = ArrayList<KeyKind>()
         bottom.add(if (layer == Layer.LETTERS) KeyKind.Layer(Layer.NUMBERS) else KeyKind.Layer(Layer.LETTERS))
         if (!barOn) bottom.addAll(listOf(KeyKind.Emoji, KeyKind.Clipboard))   // with no strip they stay in the bottom row
-        bottom.addAll(listOf(KeyKind.Language, KeyKind.Space, KeyKind.Return))
+        // Gboard puts , and . on either side of the space bar. Letters layer only (the number and symbol layers
+        // already carry them in their third row), and only with the strip: without it the row also holds the emoji
+        // and clipboard keys, and the space bar would come out negative.
+        val punct = layer == Layer.LETTERS && barOn
+        bottom.add(KeyKind.Language)
+        if (punct) bottom.add(KeyKind.Char(","))
+        bottom.add(KeyKind.Space)
+        if (punct) bottom.add(KeyKind.Char("."))
+        bottom.add(KeyKind.Return)
         return when (layer) {
             Layer.LETTERS -> listOf(chars("qwertyuiop"), chars("asdfghjkl"), listOf(KeyKind.Shift) + chars("zxcvbnm") + listOf(KeyKind.Backspace), bottom)
             Layer.NUMBERS -> listOf(chars("1234567890"), chars("-/:;()$&@\""), listOf<KeyKind>(KeyKind.Layer(Layer.SYMBOLS)) + chars(".,?!'") + listOf(KeyKind.Backspace), bottom)
@@ -211,9 +219,11 @@ class KeyboardView(ctx: Context) : View(ctx) {
                 }
                 else -> {
                     val small = 43.3f * s * d; val ret = 92.6f * s * d
+                    // the space bar takes what the small keys (before and after it) and the gaps leave, like iOS
+                    val spaceW = W - 2 * side - ret - (row.size - 2) * small - (row.size - 1) * gap
                     var x = side
                     for (kind in row) when (kind) {
-                        KeyKind.Space -> { val w = W - side - ret - gap - x; frames.add(rect(x, w)); x += w + gap }
+                        KeyKind.Space -> { frames.add(rect(x, spaceW)); x += spaceW + gap }
                         KeyKind.Return -> frames.add(rect(W - side - ret, ret))
                         else -> { frames.add(rect(x, small)); x += small + gap }
                     }
@@ -490,8 +500,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
         touchKey?.let { finish(it) }
         var k = keyAt(x, y) ?: return
         var kind = k.kind
-        // fat-finger: a touch near a letter's border goes to the letter most likely next in this word
-        if (kind is KeyKind.Char && layer == Layer.LETTERS && !keyRects.isEmpty) wordContext?.invoke()?.let { (prefix, vi) ->
+        // fat-finger: a touch near a letter's border goes to the letter most likely next in this word. Only letter
+        // keys compete — the , and . beside the space bar must never be swapped for a letter (Tony: . gave n)
+        if (kind is KeyKind.Char && kind.c[0].isLetter() && layer == Layer.LETTERS && !keyRects.isEmpty) wordContext?.invoke()?.let { (prefix, vi) ->
             Driver.pickLetter(x / d, y / d, prefix.lowercase(), vi, keyRects)?.let { pc -> letterKeys[pc]?.let { k = it; kind = it.kind } }
         }
         pointerId = id; touchKey = k; touchStartX = x; touchStartY = y; lastX = x; slideFromLayer = false
