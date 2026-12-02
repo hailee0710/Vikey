@@ -21,7 +21,7 @@ def layout(bar_on=True):
     rows["\x10shift"] = (side + fn / 2, y(2)); rows["\b"] = (W - side - fn / 2, y(2))
     x0 = side + (key + gap) * 1.5
     for i, c in enumerate("zxcvbnm"): rows[c] = (x0 + i * (key + gap) + key / 2, y(2))
-    small = 43.3 * s * d; ret = 92.6 * s * d
+    small = 43.3 * s * d; ret = 72 * s * d   # Return narrowed from iOS's 93 pt; the room goes to the space bar
     # the strip holds the emoji button; without it the emoji key stays in the bottom row
     names = ["\x10layer"] + ([] if bar_on else ["\x10emoji", "\x10clipboard"]) + ["\x01"]
     x = side

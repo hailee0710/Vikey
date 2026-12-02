@@ -218,7 +218,9 @@ class KeyboardView(ctx: Context) : View(ctx) {
                     frames.add(rect(W - side - fn, fn))
                 }
                 else -> {
-                    val small = 43.3f * s * d; val ret = 92.6f * s * d
+                    // Return is narrower than iOS's 93 pt on purpose: the room goes to the space bar (Tony). The
+                    // action icon and the short words (go/done/next) still fit.
+                    val small = 43.3f * s * d; val ret = 72f * s * d
                     // the space bar takes what the small keys (before and after it) and the gaps leave, like iOS
                     val spaceW = W - 2 * side - ret - (row.size - 2) * small - (row.size - 1) * gap
                     var x = side
